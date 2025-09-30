@@ -33,7 +33,7 @@ public class Skiplist<K extends Comparable<K>, V> {
              * 包含 (level + 1) 个null元素
              * 再通过new ArrayList<>(...)将不可变列表转换为可变的ArrayList
             */
-            this.forwards = new ArrayList<>(Collections.nCopies(level + 1, null));
+            this.forwards = new ArrayList<>(Collections.nCopies(this.level + 1, null));
         }
 
         public K getKey() {
