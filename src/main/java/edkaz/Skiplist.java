@@ -26,7 +26,8 @@ public class Skiplist<K extends Comparable<K>, V> {
             this.key = key;
             this.value = value;
             this.level = level;
-            /** 初始化前向指针数组，用于存储跳表节点在各层的下一个节点引用
+            /** 
+             * 初始化前向指针数组，用于存储跳表节点在各层的下一个节点引用
              * 创建一个包含 (level + 1) 个元素的ArrayList，所有元素初始化为null
              * Collections.nCopies(level + 1, null)创建一个不可变的列表
              * 包含 (level + 1) 个null元素
@@ -99,8 +100,8 @@ public class Skiplist<K extends Comparable<K>, V> {
             }
             updateList.set(i, current);
         }
-        current = current.forwards.get(0);
 
+        current = current.forwards.get(0);
         boolean flag = false;
         // 如果key已经在跳表里了
         if (current != null && current.getKey().compareTo(key) == 0) {
@@ -131,8 +132,39 @@ public class Skiplist<K extends Comparable<K>, V> {
     }
 
     /**
+     * 删除跳表中的<key, value>键值对
+    */
+    public synchronized boolean deleteNode(K key) {
+        boolean flag = false;
+        Node<K, V> current = this.header;
+        ArrayList<Node<K, V>> updateList = new ArrayList<>(Collections.nCopies(MAX_LEVEL + 1, null));
+        for (int i =this.skipListLevel; i >= 0; --i) {
+            while (current.forwards.get(i) != null && current.forwards.get(i).getKey().compareTo(key) < 0) {
+                current = current.forwards.get(i);    
+            }
+            updateList.set(i, current);     // 记录每一层需要更新的前驱节点
+        }
+
+        current = current.forwards.get(0);
+        // 搜索到key
+        if (current != null && current.getKey().compareTo(key) == 0) {
+            for (int i = 0; i < this.skipListLevel; ++i) {
+                if (updateList.get(i).forwards.get(i) != current) break;
+                updateList.get(i).forwards.set(i, current.forwards.get(i));
+            }
+            while (this.skipListLevel > 0 && this.header.forwards.get(this.skipListLevel) == null) {
+                this.skipListLevel--;
+            }
+            this.nodeCount--;
+            flag = true;
+        }
+        return flag;
+    }
+
+    /**
      * 搜索跳表中是否存在<key, value>键值对
      * @param key
+     * @return boolean
     */
     public boolean searchNode(K key) {
         Node<K, V> current = this.header;
@@ -158,6 +190,7 @@ public class Skiplist<K extends Comparable<K>, V> {
                 current = current.forwards.get(i);
             }
         }
+
         current = current.forwards.get(0);
         if (current != null && current.getKey().compareTo(key) == 0) {
             value = current.getValue();
@@ -165,8 +198,141 @@ public class Skiplist<K extends Comparable<K>, V> {
         return value;
     }
 
+    // 持久存储数据
+    public void dumpFile() {
+        try (BufferedWriter bufferedWriter = new BufferedWriter(new FileWriter(STORE_FILE))) {
+            Node<K, V> node = this.header.forwards.get(0);
+            while (node != null) {
+                String data = node.getKey() + ":" + node.getValue() + ";";
+                bufferedWriter.write(data);
+                bufferedWriter.newLine();
+                node = node.forwards.get(0);
+            }
+        }
+        catch (IOException e) {
+            throw new RuntimeException("Failed to dump file", e);
+        }
+    }
+
+    /**
+     * 判断读取的字符串是否合法
+     * @param data 字符串
+     * @return boolean
+    */
+    private boolean isValidString(String data) {
+        boolean flag = true;
+        if (data == null || data.isEmpty()) {
+            flag = false;
+        }
+        else if (!data.contains(":")) {
+            flag = false;
+        }
+        return flag;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Node<K, V> getKeyValueFromString(String data) {
+        if (!isValidString(data)) return null;
+        String substring1 = data.substring(0, data.indexOf(":"));
+        K key = (K) substring1;
+        String substring2 = data.substring(data.indexOf(":") + 1, data.length() - 1);
+        V value = (V) substring2;
+        return new Node<K, V>(key, value, 1);
+    } 
+
+    // 从文本中读取数据
+    public void loadFile() {
+        try (BufferedReader bufferedReader = new BufferedReader(new FileReader(STORE_FILE))) {
+            String data;
+            while ((data = bufferedReader.readLine()) != null) {
+                System.out.println(data);
+                Node<K, V> node = this.getKeyValueFromString(data);
+                if (node != null) {
+                    this.insertNode(node.getKey(), node.getValue());
+                }
+            }
+        }
+        catch (IOException e) {
+            throw new RuntimeException("Failed to read file", e);
+        }
+    }
+
+    public void displayList() {
+        // 从最上层向下遍历跳表
+        for (int i = this.skipListLevel; i >= 0; --i) {
+            Node<K, V> node = this.header.forwards.get(i);
+            System.out.print("Level " + i + ": ");
+            // 遍历当前层的所有结点
+            while (node != null) {
+                System.out.print(node.getKey() + ":" + node.getValue() + ";");
+                // 移动到下一个结点
+                node = node.forwards.get(i);
+            }
+            System.out.println();   // 当前层遍历结束, 换行
+        }
+    }
 
     public static void main(String[] args) {
+        Skiplist<String, String> skipList = new Skiplist<>();
+        Scanner sc = new Scanner(System.in);
 
+        // 输入 -1 表示结束
+        String command = sc.nextLine();
+        while (!command.equals("-1")) {
+            String[] commandList = command.split(" ");
+            if (commandList[0].equals("insert")) {
+                boolean bool = skipList.insertNode(commandList[1], commandList[2]);
+                if (bool == true) {
+                    System.out.println("key: " + commandList[1] + " value: " + commandList[2] + " insertion success!");
+                }
+                else {
+                    System.out.println("key: " + commandList[1] + " value: " + commandList[2] + " insertion failed!");
+                }
+            }
+            else if (commandList[0].equals("delete")) {
+                boolean bool = skipList.deleteNode(commandList[1]);
+                if (bool == true) {
+                    System.out.println("key: " + commandList[1] + "deleted!");
+                }
+                else {
+                    System.out.println("key: " + commandList[1] + "not in the skipList");
+                }
+            }
+            else if (commandList[0].equals("search")) {
+                boolean bool = skipList.searchNode(commandList[1]);
+                if (bool == true) {
+                    System.out.println("key: " + commandList[1] + "searched!");
+                }
+                else {
+                    System.out.println("key: " + commandList[1] + "not in the skipList");
+                }
+            }
+            else if (commandList[0].equals("get")) {
+                boolean bool = skipList.searchNode(commandList[1]);
+                if (bool == false) {
+                    System.out.println("key: " + commandList[1] + "not in the skipList");
+                }
+                else {
+                    String node = skipList.getNode(commandList[1]);
+                    if (node != null) {
+                        System.out.println("key: " + commandList[1] + "has the value of" + node);
+                    }
+                } 
+            }
+            else if (commandList[0].equals("dump")) {
+                skipList.dumpFile();
+                System.out.println("Already saved the skipList");
+            }
+            else if (commandList[0].equals("load")) {
+                skipList.loadFile();
+            }
+            else {
+                System.out.println("************* skipList *************");
+                skipList.displayList();
+                System.out.println("************************************");
+            }
+            command = sc.nextLine();
+        }
+        sc.close();
     }
 };
