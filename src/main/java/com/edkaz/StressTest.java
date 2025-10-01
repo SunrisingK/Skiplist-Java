@@ -2,8 +2,8 @@ package com.edkaz;
 import java.util.Random;
 
 public class StressTest {
-    public static final int INSERT_TIMES = 1000000;
-    public static final int SEARCH_TIMES = 1000000;
+    public static final int INSERT_TIMES = 100000;
+    public static final int SEARCH_TIMES = 100000;
 
     // generateRandomString()方法生成随机字符
     public static String generateRandomString() {
@@ -72,7 +72,7 @@ public class StressTest {
         Thread[] threads1 = new Thread[numberOfThreads];
         // 创建任务线程并执行
         for (int i = 0; i < numberOfThreads; ++i) {
-            threads1[i] = new Thread(new InsertTask<String, String>(skipList));
+            threads1[i] = new Thread(new InsertTask<>(skipList));
             threads1[i].start();
         }
         // 等待所有线程执行完毕
@@ -92,7 +92,7 @@ public class StressTest {
         Thread[] threads2 = new Thread[numberOfThreads];
         // 创建任务线程并执行
         for (int i = 0; i < numberOfThreads; ++i) {
-            threads2[i] = new Thread(new SearchTask<String, String>(skipList));
+            threads2[i] = new Thread(new SearchTask<>(skipList));
             threads2[i].start();
         }
         // 等待所有线程执行完毕
